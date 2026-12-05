@@ -159,6 +159,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             dictionaryEngine.setLanguage(currentLanguage)
         }
         if (currentLanguage !in langs) {
+            if (isComposing()) resetComposition(commit = true)
             currentLanguage = langs.first()
             dictionaryEngine.setLanguage(currentLanguage)
         }
@@ -735,6 +736,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         punctSpaceRemoved = null
+        telex.clear()
         super.onStartInput(attribute, restarting)
         wordBuffer.clear()
         currentWordTouches.clear()
@@ -825,7 +827,9 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         // "word ." → "word." leaves the cursor where it was; any other move ends the backspace undo.
         if (punctSpaceRemoved != null && (newSelStart != oldSelStart || newSelEnd != newSelStart)) punctSpaceRemoved = null
         // Cursor moved away from a word being composed (Korean / Japanese / Chinese): keep it as it is.
-        if (isComposing() && (newSelStart != newSelEnd || newSelEnd != candidatesEnd)) resetComposition(commit = true)
+        if (isComposing() && (newSelStart != newSelEnd || newSelEnd != candidatesEnd)) {
+            resetComposition(commit = true, restoreTelexLiteral = false)
+        }
         // Cursor moved by the user while live dictation words are showing: they step aside.
         if (liveDictation.showingLive && (newSelStart != newSelEnd || newSelEnd != candidatesEnd)) liveDictation.userEdited()
         if (keyboardView?.isTrackpadMode == true) return
@@ -2237,7 +2241,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     private fun autocorrectPendingWord(separator: String): Boolean {
         val ic = currentInputConnection ?: return false
-        if (!preferences.autocorrectEnabled || wordBuffer.isEmpty()) return false
+        if (currentLanguage == LanguageLayout.VIETNAMESE || !preferences.autocorrectEnabled || wordBuffer.isEmpty()) return false
         val textBefore = ic.getTextBeforeCursor(100, 0)?.toString() ?: ""
         val previousWords = extractPreviousWords(textBefore)
         val typed = wordBuffer.toString()
@@ -2346,7 +2350,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     private fun updateNextWordPredictions() {
-        if (!preferences.predictiveTextEnabled) {
+        if (currentLanguage == LanguageLayout.VIETNAMESE || !preferences.predictiveTextEnabled) {
             suggestionStripView?.clearSuggestions()
             return
         }
@@ -2426,6 +2430,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     /** Text of the sentence being typed (for inline translation). */
     // ---------------------------------------------------------------- Korean / Japanese / Chinese input
 
+    private val telex = org.iosclone.keyboard.ime.VietnameseTelexComposer()
     private val hangul = org.iosclone.keyboard.ime.HangulComposer()
     /** Japanese: romaji (and leftover kana) being typed; Chinese: pinyin letters. */
     private val reading = StringBuilder()
@@ -2434,9 +2439,9 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     @Volatile private var zhDict: org.iosclone.keyboard.ime.CjkConverter? = null
 
     private fun composerLanguage() = currentLanguage == LanguageLayout.KOREAN || currentLanguage == LanguageLayout.JAPANESE ||
-        currentLanguage == LanguageLayout.CHINESE_PINYIN
+        currentLanguage == LanguageLayout.CHINESE_PINYIN || currentLanguage == LanguageLayout.VIETNAMESE
 
-    fun isComposing() = !hangul.isEmpty || reading.isNotEmpty()
+    fun isComposing() = !hangul.isEmpty || reading.isNotEmpty() || !telex.isEmpty
 
     private fun cjkDict(): org.iosclone.keyboard.ime.CjkConverter? {
         val ja = currentLanguage == LanguageLayout.JAPANESE
@@ -2485,7 +2490,24 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         if (!composerLanguage() || text.length != 1) { if (isComposing()) resetComposition(commit = true); return false }
         val c = text[0]
         val ic = currentInputConnection ?: return false
-        if (currentLanguage == LanguageLayout.KOREAN) {
+        if (currentLanguage == LanguageLayout.VIETNAMESE) {
+            // Do not modify credentials, URLs, email addresses or numeric inputs.
+            val type = currentInputEditorInfo?.inputType ?: 0
+            val variation = type and EditorInfo.TYPE_MASK_VARIATION
+            val plain = (type and EditorInfo.TYPE_MASK_CLASS) == EditorInfo.TYPE_CLASS_TEXT &&
+                variation !in setOf(EditorInfo.TYPE_TEXT_VARIATION_URI, EditorInfo.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+                    EditorInfo.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS, EditorInfo.TYPE_TEXT_VARIATION_PASSWORD,
+                    EditorInfo.TYPE_TEXT_VARIATION_WEB_PASSWORD, EditorInfo.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+                    EditorInfo.TYPE_TEXT_VARIATION_FILTER)
+            if (!plain || !c.isLetter()) { if (!telex.isEmpty) resetComposition(commit = true); return false }
+            if (voiceDictationEngine.isDictationActive) liveDictation.userEdited()
+            lastKeyWasSpace = false
+            punctSpaceRemoved = null
+            wordBuffer.clear(); currentWordTouches.clear()
+            telex.input(c)
+            ic.setComposingText(telex.composing, 1)
+            suggestionStripView?.clearSuggestions()
+        } else if (currentLanguage == LanguageLayout.KOREAN) {
             if (!hangul.handles(c)) { resetComposition(commit = true); return false }
             val done = hangul.input(c)
             ic.beginBatchEdit()
@@ -2506,7 +2528,12 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     private fun composeDelete(): Boolean {
         if (!isComposing()) return false
         val ic = currentInputConnection ?: return false
-        if (currentLanguage == LanguageLayout.KOREAN) {
+        if (!telex.isEmpty) {
+            telex.backspace()
+            ic.setComposingText(telex.composing, 1)
+            if (telex.isEmpty) ic.finishComposingText()
+            refreshAutoCapitalization()
+        } else if (currentLanguage == LanguageLayout.KOREAN) {
             hangul.backspace()
             ic.setComposingText(hangul.composing, 1)
             if (hangul.isEmpty) ic.finishComposingText()
@@ -2522,6 +2549,10 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     private fun composeEnd(space: Boolean): Boolean {
         if (!isComposing()) return false
         val ic = currentInputConnection ?: return false
+        if (!telex.isEmpty) {
+            finishTelex(ic, restoreLiteral = true)
+            return false
+        }
         if (currentLanguage == LanguageLayout.KOREAN) {
             ic.commitText(hangul.flush() + if (space) " " else "", 1)
             return space
@@ -2545,8 +2576,23 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         return true
     }
 
-    private fun resetComposition(commit: Boolean) {
+    private fun finishTelex(ic: android.view.inputmethod.InputConnection, restoreLiteral: Boolean) {
+        val visible = telex.composing
+        val finalText = if (restoreLiteral) telex.textToCommit() else visible
+        telex.clear()
+        if (finalText != visible) ic.commitText(finalText, 1)
+        else ic.finishComposingText()
+    }
+
+    private fun resetComposition(commit: Boolean, restoreTelexLiteral: Boolean = true) {
         val ic = currentInputConnection
+        if (!telex.isEmpty) {
+            if (commit && ic != null) finishTelex(ic, restoreTelexLiteral)
+            else {
+                telex.clear()
+                if (!commit) ic?.setComposingText("", 1)
+            }
+        }
         if (currentLanguage == LanguageLayout.KOREAN || !hangul.isEmpty) {
             val t = hangul.flush(); if (commit && t.isNotEmpty()) ic?.commitText(t, 1)
         }

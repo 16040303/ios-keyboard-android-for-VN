@@ -21,7 +21,8 @@ enum class LanguageLayout(val displayName: String, val localeCode: String) {
     DANISH("Danish (Dansk)", "da_DK"),
     TURKISH("Turkish (Türkçe)", "tr_TR"),
     INDONESIAN("Indonesian (Bahasa Indonesia)", "id_ID"),
-    UKRAINIAN("Ukrainian (Українська)", "uk_UA");
+    UKRAINIAN("Ukrainian (Українська)", "uk_UA"),
+    VIETNAMESE("Vietnamese (Tiếng Việt) – Telex", "vi_VN");
 
     /**
      * The keyboard's name in the app language ("Français", "Anglais (English)", "日本語 (Romaji)"…);
@@ -38,6 +39,7 @@ enum class LanguageLayout(val displayName: String, val localeCode: String) {
         return when (this) {
             CHINESE_PINYIN -> "$name (Pinyin)"
             JAPANESE -> "$name (Romaji)"
+            VIETNAMESE -> (if (name.equals(native, true)) name else "$name ($native)") + " – Telex"
             // Say the layout too: people look for "AZERTY" / "QWERTZ".
             AZERTY -> (if (name.equals(native, true)) name else "$name ($native)") + " – AZERTY"
             QWERTZ -> (if (name.equals(native, true)) name else "$name ($native)") + " – QWERTZ"

@@ -17,7 +17,7 @@ object I18n {
         "en" to "English", "fr" to "Français", "es" to "Español", "de" to "Deutsch", "it" to "Italiano",
         "pt" to "Português", "nl" to "Nederlands", "pl" to "Polski", "sv" to "Svenska", "nb" to "Norsk",
         "da" to "Dansk", "tr" to "Türkçe", "id" to "Bahasa Indonesia", "ru" to "Русский", "uk" to "Українська",
-        "ar" to "العربية", "hi" to "हिन्दी", "th" to "ไทย", "ko" to "한국어", "ja" to "日本語", "zh" to "中文"
+        "ar" to "العربية", "hi" to "हिन्दी", "th" to "ไทย", "ko" to "한국어", "ja" to "日本語", "zh" to "中文", "vi" to "Tiếng Việt"
     )
     private val CODES = LANGUAGES.map { it.first }.toSet()
 
