@@ -4,7 +4,10 @@
     <string name="ime_name">iOS Keyboard</string>
     <string name="settings_title">iOS Keyboard Settings</string>
 
+    <string name="customize_keys_title">Customize Keys</string>
+
     <!-- Subtypes -->
+    <string name="subtype_vi_vn">Tiếng Việt – Telex</string>
     <string name="subtype_en_us">English (US)</string>
     <string name="subtype_es_es">Spanish (Español)</string>
     <string name="subtype_fr_fr">French (Français)</string>

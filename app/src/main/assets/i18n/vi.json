@@ -747,5 +747,7 @@
   "Numbers & Symbols on Letters": "Số và ký hiệu trên phím chữ",
   "One tap: hold q–p for 1–0 and the other letters for symbols like @ # & ( ) ! ?, with popups after 200 ms": "Một lần chạm: giữ q–p để nhập 1–0 và giữ các chữ khác để nhập ký hiệu như @ # & ( ) ! ?, cửa sổ nổi xuất hiện sau 200 ms",
   "Numbers and symbols are now on the letter keys": "Số và ký hiệu hiện đã có trên phím chữ",
-  "Popup Delay": "Độ trễ cửa sổ nổi"
+  "Popup Delay": "Độ trễ cửa sổ nổi",
+  "Apply": "Áp dụng",
+  "Back": "Quay lại"
 }

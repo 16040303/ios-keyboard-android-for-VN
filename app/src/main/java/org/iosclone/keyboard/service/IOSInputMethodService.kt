@@ -5,6 +5,7 @@ import org.iosclone.keyboard.i18n.tr
 
 import android.content.Context
 import android.content.Intent
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import android.content.SharedPreferences
 import android.content.res.Configuration
@@ -155,11 +156,13 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         val active = preferences.activeLanguage
         if (active != currentLanguage && active in langs) {
             if (isComposing()) resetComposition(commit = true)
+            finishPanelWords()
             currentLanguage = active
             dictionaryEngine.setLanguage(currentLanguage)
         }
         if (currentLanguage !in langs) {
             if (isComposing()) resetComposition(commit = true)
+            finishPanelWords()
             currentLanguage = langs.first()
             dictionaryEngine.setLanguage(currentLanguage)
         }
@@ -1195,7 +1198,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             returnKeyLabel = when {
                 emojiSearchActive -> "search"
                 translateActive -> "insert"
-                wtDescribeActive -> "go"
+                wtDescribeActive -> "send"
                 else -> returnActionLabel
             },
             showNumberRow = preferences.showNumberRow,
@@ -1329,6 +1332,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             applyTheme(currentTheme)
             onClose = { showMainKeyboard() }
             onDescribeRequested = { startWritingToolsDescribe() }
+            onSubmitRequested = { endWritingToolsDescribe(submit = true) }
             onReplace = { result -> replaceWithWritingToolsResult(result) }
         }
         writingToolsView = v
@@ -1338,6 +1342,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     /** Siri button: Writing Tools page for the selection or the text before the cursor. */
     private fun openWritingTools() {
+        if (translateActive) endTranslate()
+        if (isComposing()) resetComposition(commit = true)
         val ic = currentInputConnection
         val selected = ic?.getSelectedText(0)?.toString().orEmpty()
         val before = ic?.getTextBeforeCursor(1000, 0)?.toString().orEmpty()
@@ -1556,7 +1562,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         lastGlideWord = null
         cursorWordFix = null
         if (wtDescribeActive) {
-            writingToolsView?.appendInstruction(text)
+            writingToolsView?.appendInstruction(text, useTelex = currentLanguage == LanguageLayout.VIETNAMESE)
             if (currentMode == KeyboardMode.UPPERCASE) { currentMode = KeyboardMode.LOWERCASE; updateKeyboardLayout() }
             return
         }
@@ -1565,7 +1571,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             return
         }
         if (translateActive) {
-            translatePanel?.append(text)
+            translatePanel?.append(text, useTelex = translateFrom == "vi" || currentLanguage == LanguageLayout.VIETNAMESE)
             retranslate()
             if (currentMode == KeyboardMode.UPPERCASE) { currentMode = KeyboardMode.LOWERCASE; updateKeyboardLayout() }
             return
@@ -1799,6 +1805,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     override fun onLanguageSelected(language: LanguageLayout) {
         if (isComposing()) resetComposition(commit = true)
+        if (language != currentLanguage) finishPanelWords()
         if (language != currentLanguage) languageBeforeDownload = currentLanguage
         currentLanguage = language
         ensureLanguagePacks(language)
@@ -1818,6 +1825,11 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             if (layout !in langs) preferences.enabledLanguages = langs + layout
             onLanguageSelected(layout)
         }
+    }
+
+    private fun finishPanelWords() {
+        if (translateActive) translatePanel?.finishWord()
+        if (wtDescribeActive) writingToolsView?.finishInstructionWord()
     }
 
     override fun onOneHandedModeChange(oneHandedMode: OneHandedMode) {
@@ -2112,6 +2124,12 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     override fun onGlideTypingCompleted(candidates: List<String>) {
         if (candidates.isEmpty()) return
+        if (wtDescribeActive) {
+            val panel = writingToolsView ?: return
+            val space = if (panel.instruction.isNotEmpty() && !panel.instruction.last().isWhitespace()) " " else ""
+            panel.appendInstruction(space + candidates.first() + " ")
+            return
+        }
         if (translateActive) {
             val p = translatePanel ?: return
             p.append((if (p.sourceText.isNotEmpty() && !p.sourceText.endsWith(" ")) " " else "") + candidates.first() + " ")
@@ -2618,6 +2636,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     private val translateScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main)
     private var translateJob: kotlinx.coroutines.Job? = null
     private var translateReady = false
+    private var translatedSource: String? = null
 
     fun isTranslateActive() = translateActive
 
@@ -2791,6 +2810,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     /** Translate mode (keyboard menu › Translate): a glass card replaces the prediction bar while in use. */
     fun startTranslate() {
         if (!preferences.translationEnabled) return
+        if (isComposing()) resetComposition(commit = true)
         showMainKeyboard()
         val panel = translatePanel ?: org.iosclone.keyboard.view.TranslatePanelView(this, currentTheme).also { p ->
             p.onClose = { endTranslate() }
@@ -2812,10 +2832,11 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         panel.applyTheme(currentTheme)
         // Start from the app language (App Language in Settings), whichever it is; with
         // the app in English, from the language the keyboard is typing in.
-        val global = preferences.appLanguage.takeIf { it != "system" }?.let { org.iosclone.keyboard.i18n.I18n.resolve(it) }
+        val appLocale = org.iosclone.keyboard.i18n.I18n.current
+        val global = appLocale.takeIf { preferences.appLanguage != "system" || it == "vi" }
         val (from, to) = org.iosclone.keyboard.translate.TranslateLanguages.defaults(
             preferences.translationSourceLang, preferences.translationTargetChoice, global,
-            org.iosclone.keyboard.i18n.I18n.current, currentLanguage.localeCode)
+            appLocale, currentLanguage.localeCode)
         setTranslateLanguages(from, to)
         suggestionStripView?.visibility = View.GONE
         panel.visibility = View.VISIBLE
@@ -2832,8 +2853,11 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     private fun setTranslateLanguages(from: String, to: String) {
+        translatePanel?.finishWord()
         translateFrom = from; translateTo = to
         translatePanel?.setLanguages(from, to)
+        translatePanel?.showTranslation("")
+        translatedSource = null
         translateReady = false
         val name = org.iosclone.keyboard.translate.TranslateLanguages.name(if (from == "en") to else from)
         translateJob?.cancel()
@@ -2849,24 +2873,32 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             } catch (e: kotlinx.coroutines.CancellationException) { throw e
             } catch (e: Exception) {
                 hint.cancel()
-                translatePanel?.showError(if (e is IllegalArgumentException) e.message ?: tr("Not supported") else tr("Couldn't download $name. Connect to the internet once, then try again."))
+                translatePanel?.showError(if (e is IllegalArgumentException) tr("Not supported") else tr("Couldn't download $name. Connect to the internet once, then try again."))
             }
         }
     }
 
-    private fun retranslate(immediate: Boolean = false) {
+    private fun retranslate(immediate: Boolean = false, insertInto: android.view.inputmethod.InputConnection? = null) {
         val panel = translatePanel ?: return
         if (!translateReady) return
-        val text = panel.sourceText
+        val text = panel.sourceForTranslation.trim()
+        if (text == translatedSource && panel.translationText.isNotBlank()) return
         translateJob?.cancel()
-        if (text.isBlank()) { panel.showTranslation(""); return }
+        translatedSource = null
+        panel.showTranslation("")
+        if (text.isEmpty()) return
         translateJob = translateScope.launch {
             if (!immediate) kotlinx.coroutines.delay(220)
             try {
-                val out = translator.translate(text.trim(), translateFrom, translateTo)
-                translatePanel?.showTranslation(out)
+                val out = translator.translate(text, translateFrom, translateTo)
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                translatedSource = text
+                panel.showTranslation(out)
+                if (insertInto != null && insertInto === currentInputConnection && translateActive && out.isNotBlank()) {
+                    insertTranslation()
+                }
             } catch (e: kotlinx.coroutines.CancellationException) { throw e
-            } catch (_: Exception) { translatePanel?.showError(tr("Couldn't translate this.")) }
+            } catch (_: Exception) { panel.showError(tr("Couldn't translate this.")) }
         }
     }
 
@@ -2878,12 +2910,20 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     private fun insertTranslation() {
         val panel = translatePanel ?: return
+        panel.finishWord()
+        val source = panel.sourceForTranslation.trim()
+        if (source.isEmpty()) return
+        val ic = currentInputConnection ?: return
+        if (source != translatedSource) {
+            retranslate(immediate = true, insertInto = ic)
+            return
+        }
         val out = panel.translationText.trim()
         if (out.isEmpty()) return
-        val ic = currentInputConnection ?: return
         val before = ic.getTextBeforeCursor(1, 0)?.toString().orEmpty()
         val lead = if (before.isNotEmpty() && !before.last().isWhitespace()) " " else ""
         ic.commitText("$lead$out ", 1)
+        translatedSource = null
         panel.clear()
     }
 
@@ -2891,10 +2931,12 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         val root = rootFrame ?: return
         val current = if (target) translateTo else translateFrom
         val menu = IOSContextMenu(this, currentTheme)
-        val codes = (listOf(current) + org.iosclone.keyboard.translate.TranslateLanguages.codes).distinct().take(12)
+        val codes = (listOf(current, "vi") + org.iosclone.keyboard.translate.TranslateLanguages.codes).distinct().take(12)
         for (c in codes) menu.item(org.iosclone.keyboard.translate.TranslateLanguages.name(c), selected = c == current) {
-            if (target) { preferences.translationTargetLang = c; setTranslateLanguages(translateFrom, c) }
-            else setTranslateLanguages(c, translateTo)
+            if (target) {
+                preferences.translationTargetLang = c
+                setTranslateLanguages(if (c == translateFrom) translateTo else translateFrom, c)
+            } else setTranslateLanguages(c, if (c == translateTo) translateFrom else translateTo)
         }
         val loc = IntArray(2); anchor.getLocationInWindow(loc)
         val rl = IntArray(2); root.getLocationInWindow(rl)

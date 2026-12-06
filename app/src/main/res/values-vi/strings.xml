@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Bàn phím iOS</string>
+    <string name="ime_name">Bàn phím iOS</string>
+    <string name="settings_title">Cài đặt bàn phím iOS</string>
+    <string name="customize_keys_title">Tùy chỉnh phím</string>
+
+    <string name="subtype_en_us">Tiếng Anh (Mỹ)</string>
+    <string name="subtype_es_es">Tiếng Tây Ban Nha</string>
+    <string name="subtype_fr_fr">Tiếng Pháp</string>
+    <string name="subtype_de_de">Tiếng Đức</string>
+    <string name="subtype_ru_ru">Tiếng Nga</string>
+    <string name="subtype_ar">Tiếng Ả Rập</string>
+
+    <string name="section_activation">Kích hoạt</string>
+    <string name="section_appearance">Giao diện</string>
+    <string name="section_audio_haptics">Âm thanh và rung bàn phím</string>
+    <string name="section_typing">Gõ phím và tự sửa</string>
+    <string name="section_languages">Ngôn ngữ và bố cục</string>
+    <string name="section_clipboard">Quản lý bộ nhớ tạm</string>
+    <string name="section_translation">Dịch trực tiếp</string>
+    <string name="section_about">Giới thiệu và quyền riêng tư</string>
+    <string name="enable_keyboard">Bật bàn phím iOS</string>
+    <string name="enable_keyboard_desc">Bật bàn phím trong cài đặt Android</string>
+    <string name="select_keyboard">Đổi bàn phím đang dùng</string>
+    <string name="select_keyboard_desc">Chọn bàn phím iOS làm phương thức nhập hiện tại</string>
+    <string name="theme_title">Chủ đề</string>
+    <string name="theme_system">Theo hệ thống</string>
+    <string name="theme_light">iOS sáng</string>
+    <string name="theme_dark">iOS tối</string>
+    <string name="key_height">Chiều cao bàn phím</string>
+    <string name="key_popups">Phóng to phím khi chạm</string>
+    <string name="key_popups_desc">Hiện phím phóng to phía trên ngón tay</string>
+    <string name="sound_enabled">Âm thanh khi gõ</string>
+    <string name="sound_volume">Âm lượng khi gõ</string>
+    <string name="haptics_enabled">Phản hồi rung</string>
+    <string name="haptics_strength">Cường độ rung</string>
+    <string name="autocorrect">Tự sửa</string>
+    <string name="predictive_text">Thanh gợi ý từ</string>
+    <string name="gesture_typing">Vuốt để gõ</string>
+    <string name="double_space_period">Nhấn phím cách hai lần để thêm dấu chấm</string>
+    <string name="spacebar_trackpad">Điều khiển con trỏ bằng phím cách</string>
+    <string name="spacebar_trackpad_desc">Nhấn giữ và kéo trên phím cách để di chuyển con trỏ</string>
+    <string name="clipboard_history">Lịch sử bộ nhớ tạm</string>
+    <string name="clipboard_auto_suggest">Gợi ý nội dung mới sao chép trên thanh gợi ý</string>
+    <string name="clear_clipboard">Xóa lịch sử bộ nhớ tạm</string>
+    <string name="translation_enabled">Công cụ dịch trực tiếp</string>
+    <string name="translation_target">Ngôn ngữ đích mặc định</string>
+    <string name="translation_endpoint">Địa chỉ API LibreTranslate</string>
+    <string name="privacy_title">Cam kết quyền riêng tư khi dùng ngoại tuyến</string>
+    <string name="privacy_desc">Bàn phím iOS không ghi lại thao tác gõ, mật khẩu hoặc dữ liệu cá nhân. Không phân tích hay theo dõi.</string>
+    <string name="version_title">Phiên bản</string>
+    <string name="license_title">Giấy phép mã nguồn mở</string>
+</resources>

@@ -1,8 +1,13 @@
 package org.iosclone.keyboard.ui
 
+import android.view.View
+import android.view.ViewGroup
 import org.iosclone.keyboard.layout.KeyType
 import org.iosclone.keyboard.layout.LanguageLayout
+import org.iosclone.keyboard.translate.KeyboardTranslator
+import org.iosclone.keyboard.writingtools.WritingToolsPanelView
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -11,6 +16,61 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w393dp-h852dp-xxhdpi")
 class VietnameseTypingTest {
+    @Test fun translateTypesTelexEvenWithTheEnglishLayoutAndInsertsCurrentResult() {
+        val h = TypingHarness {
+            translationEnabled = true
+            translationSourceLang = "vi"
+            translationTargetLang = "en"
+            activeLanguage = LanguageLayout.QWERTY
+        }
+        h.service.translator = object : KeyboardTranslator {
+            override suspend fun prepare(from: String, to: String) {}
+            override suspend fun translate(text: String, from: String, to: String) = "[$from → $to] $text"
+        }
+        h.service.startTranslate()
+        h.idle()
+        h.type("Nguoiwf \b")
+        assertEquals("Người", h.service.translatePanelForTest()!!.sourceText)
+        h.type(" test")
+        assertEquals("", h.text)
+        // Submit before the live translation debounce has elapsed.
+        h.service.onKey(h.keyOf(KeyType.RETURN))
+        h.idle(250)
+        assertEquals("[vi → en] Người test ", h.text)
+        assertEquals("", h.service.translatePanelForTest()!!.sourceText)
+    }
+
+    @Test fun writingToolsKeepsTelexInTheInstructionUntilTheApplyButtonSubmitsIt() {
+        val h = TypingHarness {
+            appLanguage = "vi"
+            enabledLanguages = listOf(LanguageLayout.VIETNAMESE, LanguageLayout.QWERTY)
+            activeLanguage = LanguageLayout.VIETNAMESE
+            writingToolsSetupDeclined = true
+        }
+        h.strip.onWritingToolsRequested!!.invoke()
+        val panel = h.find(WritingToolsPanelView::class.java)!!
+        panel.onDescribeRequested!!.invoke()
+        "Vieets".forEach { h.service.onText(it.toString(), -1f, -1f) }
+        h.service.onKey(h.keyOf(KeyType.SPACE))
+        "laij".forEach { h.service.onText(it.toString(), -1f, -1f) }
+        h.service.onDelete()
+        assertEquals("Viết lạ", panel.instruction)
+        h.service.onText("i", -1f, -1f)
+        h.service.onLanguageSelected(LanguageLayout.QWERTY)
+        h.service.onKey(h.keyOf(KeyType.SPACE))
+        "test".forEach { h.service.onText(it.toString(), -1f, -1f) }
+
+        fun applyButton(view: View): View? {
+            if (view.contentDescription == "Áp dụng") return view
+            if (view is ViewGroup) for (i in 0 until view.childCount) applyButton(view.getChildAt(i))?.let { return it }
+            return null
+        }
+        applyButton(panel)!!.performClick()
+        assertFalse(panel.isDescribing)
+        assertEquals("Viết lại test", panel.instruction)
+        assertEquals("", h.text)
+    }
+
     @Test fun commitsVietnameseAndLiteralWordsAtBoundaries() {
         val h = TypingHarness {
             enabledLanguages = listOf(LanguageLayout.VIETNAMESE)

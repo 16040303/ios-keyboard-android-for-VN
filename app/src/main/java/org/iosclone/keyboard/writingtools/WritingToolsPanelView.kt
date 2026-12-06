@@ -22,6 +22,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.iosclone.keyboard.i18n.tr
+import org.iosclone.keyboard.ime.PanelTextInput
 import org.iosclone.keyboard.settings.KeyboardPreferences
 import org.iosclone.keyboard.theme.ThemeColors
 import org.iosclone.keyboard.view.GlassUi
@@ -59,6 +61,7 @@ class WritingToolsPanelView @JvmOverloads constructor(
     var onClose: (() -> Unit)? = null
     /** The describe field was tapped: the host shows the keys and routes typing here. */
     var onDescribeRequested: (() -> Unit)? = null
+    var onSubmitRequested: (() -> Unit)? = null
 
     private val prefs = KeyboardPreferences(context)
     private val client = GeminiWritingToolsClient(context)
@@ -80,8 +83,8 @@ class WritingToolsPanelView @JvmOverloads constructor(
     private var offline = false
 
     /** Text typed into "Describe your change". */
-    var instruction = ""
-        private set
+    private val instructionInput = PanelTextInput()
+    val instruction: String get() = instructionInput.preview
     var isDescribing = false
         private set
 
@@ -104,7 +107,7 @@ class WritingToolsPanelView @JvmOverloads constructor(
     /** Opens the page for [text] (the selection, or the text before the cursor). */
     fun open(text: String) {
         sourceText = text
-        instruction = ""
+        instructionInput.replace()
         isDescribing = false
         lastTool = null
         offline = !prefs.aiConfigured && prefs.writingToolsSetupDeclined
@@ -133,7 +136,7 @@ class WritingToolsPanelView @JvmOverloads constructor(
     private fun buildHeader(title: String, back: Boolean = false) {
         header.removeAllViews()
         if (back) {
-            header.addView(ui.circleButton("ic_chevron_right", "Back") { cancelWork(); showMenu() }.apply {
+            header.addView(ui.circleButton("ic_chevron_right", tr("Back")) { cancelWork(); showMenu() }.apply {
                 rotation = 180f
                 (layoutParams as LayoutParams).apply { marginStart = 0; marginEnd = ui.dp(10f) }
             })
@@ -144,7 +147,7 @@ class WritingToolsPanelView @JvmOverloads constructor(
         }
         header.addView(ui.text(title, 19f, bold = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END },
             LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        header.addView(ui.circleButton("ic_xmark", "Close") { cancelWork(); onClose?.invoke() })
+        header.addView(ui.circleButton("ic_xmark", tr("Close")) { cancelWork(); onClose?.invoke() })
     }
 
     // ---------------------------------------------------------------- menu
@@ -158,9 +161,9 @@ class WritingToolsPanelView @JvmOverloads constructor(
             setImageDrawable(ui.icon("ic_wt_compose")); setColorFilter(theme.textSecondary)
             layoutParams = LayoutParams(ui.dp(18f), ui.dp(18f)).apply { marginEnd = ui.dp(9f) }
         })
-        val label = if (instruction.isEmpty()) org.iosclone.keyboard.i18n.tr("Describe your change") else instruction
-        addView(ui.text(if (isDescribing) "$label|" else label, 16f,
-            if (instruction.isEmpty()) theme.textSecondary else theme.textPrimary).apply {
+        val label = instruction.ifEmpty { tr("Describe your change") }
+        addView(ui.text("", 16f, if (instruction.isEmpty()) theme.textSecondary else theme.textPrimary).apply {
+            text = if (isDescribing) "$label|" else label
             maxLines = 1; ellipsize = TextUtils.TruncateAt.START
         }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         if (instruction.isNotBlank()) {
@@ -170,9 +173,12 @@ class WritingToolsPanelView @JvmOverloads constructor(
                 background = android.graphics.drawable.GradientDrawable().apply {
                     shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(theme.accentBlue)
                 }
-                contentDescription = "Apply"
+                contentDescription = tr("Apply")
                 layoutParams = LayoutParams(ui.dp(32f), ui.dp(32f))
-                setOnClickListener { submitInstruction() }
+                setOnClickListener {
+                    val submit = onSubmitRequested.takeIf { isDescribing } ?: ::submitInstruction
+                    submit()
+                }
             })
         }
         isClickable = true
@@ -189,17 +195,30 @@ class WritingToolsPanelView @JvmOverloads constructor(
         })
     }
 
-    fun appendInstruction(s: String) { instruction += s; beginDescribe() }
-    fun deleteInstructionChar() { if (instruction.isNotEmpty()) instruction = instruction.dropLast(1); beginDescribe() }
+    fun appendInstruction(text: String, useTelex: Boolean = false) {
+        instructionInput.append(text, useTelex)
+        beginDescribe()
+    }
+
+    fun deleteInstructionChar() {
+        if (instructionInput.delete()) beginDescribe()
+    }
+
+    fun finishInstructionWord() {
+        instructionInput.finishWord()
+        if (isDescribing) beginDescribe()
+    }
 
     fun endDescribe() {
+        instructionInput.finishWord()
         isDescribing = false
         showMenu()
     }
 
     /** Return key / arrow: run the custom change (or compose when there is no text yet). */
     fun submitInstruction() {
-        if (instruction.isBlank()) return
+        instructionInput.finishWord()
+        if (instruction.isBlank()) { endDescribe(); return }
         isDescribing = false
         run(Tool.CUSTOM)
     }
@@ -340,7 +359,8 @@ class WritingToolsPanelView @JvmOverloads constructor(
         val card = ScrollView(context).apply {
             background = ui.rounded(ui.cardColor(), 18f, ui.hairline())
             isVerticalScrollBarEnabled = false
-            addView(ui.text(result, 16f).apply {
+            addView(ui.text("", 16f).apply {
+                text = result
                 setTextIsSelectable(false)
                 setLineSpacing(0f, 1.18f)
                 setPadding(ui.dp(16f), ui.dp(14f), ui.dp(16f), ui.dp(14f))
@@ -416,7 +436,7 @@ class WritingToolsPanelView @JvmOverloads constructor(
         row.addView(ui.pill("Paste Key", filled = true) {
             val key = pastedKey()
             if (key == null) {
-                status.text = org.iosclone.keyboard.i18n.tr("Copy your API key first (Gemini, OpenAI, Groq or OpenRouter).")
+                status.text = tr("Copy your API key first (Gemini, OpenAI, Groq or OpenRouter).")
             } else {
                 useKey(key)
                 prefs.writingToolsSetupDeclined = false

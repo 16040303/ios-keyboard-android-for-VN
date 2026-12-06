@@ -1,6 +1,7 @@
 package org.iosclone.keyboard.view
 
 import org.iosclone.keyboard.i18n.tr
+import org.iosclone.keyboard.ime.PanelTextInput
 
 import android.content.Context
 import android.content.res.ColorStateList
@@ -60,7 +61,7 @@ class TranslatePanelView(context: Context, private var theme: ThemeColors) : Lin
     private val pastePill = TextView(context)
     private val resultScroll = android.widget.ScrollView(context)
 
-    private val source = StringBuilder()
+    private val source = PanelTextInput()
     private var from = "en"
     private var to = "es"
     private var translation = ""
@@ -69,7 +70,8 @@ class TranslatePanelView(context: Context, private var theme: ThemeColors) : Lin
 
     private enum class State { READY, DOWNLOADING, ERROR }
 
-    val sourceText: String get() = source.toString()
+    val sourceText: String get() = source.preview
+    val sourceForTranslation: String get() = source.finalText
     val translationText: String get() = translation
     /** Lines the translation takes (tests). */
     fun resultTextForTest(): CharSequence = resultTv.text
@@ -142,20 +144,20 @@ class TranslatePanelView(context: Context, private var theme: ThemeColors) : Lin
         render()
     }
 
-    fun append(text: String) { source.append(text); render() }
+    fun append(text: String, useTelex: Boolean = false) { source.append(text, useTelex); render() }
 
     fun deleteChar(): Boolean {
-        if (source.isEmpty()) return false
-        val cut = Character.offsetByCodePoints(source, source.length, -1)
-        source.setLength(cut)
-        if (source.isEmpty()) translation = ""
+        if (!source.delete()) return false
+        if (sourceText.isEmpty()) translation = ""
         render()
         return true
     }
 
-    fun clear() { source.setLength(0); translation = ""; render() }
+    fun finishWord() { source.finishWord(); render() }
 
-    fun setSource(text: String) { source.setLength(0); source.append(text); render() }
+    fun clear() { source.replace(); translation = ""; render() }
+
+    fun setSource(text: String) { source.replace(text); render() }
 
     fun showTranslation(text: String) { translation = text; state = State.READY; render() }
 
@@ -197,12 +199,12 @@ class TranslatePanelView(context: Context, private var theme: ThemeColors) : Lin
 
     private fun render() {
         val caret = theme.accentBlue
-        sourceTv.text = if (source.isEmpty()) {
+        sourceTv.text = if (sourceText.isEmpty()) {
             SpannableStringBuilder("▏" + tr("Type in ${TranslateLanguages.name(from)}")).apply {
                 setSpan(ForegroundColorSpan(caret), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 setSpan(ForegroundColorSpan(theme.textSecondary), 1, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
-        } else SpannableStringBuilder(source).apply {
+        } else SpannableStringBuilder(sourceText).apply {
             append("▏"); setSpan(ForegroundColorSpan(caret), length - 1, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         sourceTv.setTextColor(theme.textPrimary)
@@ -218,7 +220,7 @@ class TranslatePanelView(context: Context, private var theme: ThemeColors) : Lin
             val h = resultTv.lineHeight * lines + resultTv.paddingTop + resultTv.paddingBottom
             if (resultScroll.layoutParams.height != h) { resultScroll.layoutParams.height = h; resultScroll.requestLayout() }
         }
-        pastePill.visibility = if (source.isEmpty() && canPaste()) View.VISIBLE else View.GONE
+        pastePill.visibility = if (sourceText.isEmpty() && canPaste()) View.VISIBLE else View.GONE
         val ready = translation.isNotBlank() && state == State.READY
         insertBtn.setImageDrawable(ui.icon("ic_arrow_up"))
         insertBtn.setColorFilter(if (ready) theme.returnKeyText else theme.textSecondary)

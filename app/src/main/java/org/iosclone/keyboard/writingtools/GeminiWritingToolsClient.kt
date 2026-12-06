@@ -279,10 +279,18 @@ class GeminiWritingToolsClient(private val context: Context) {
     }
 
     private fun buildPrompt(task: WritingToolsTask, text: String, instruction: String): String {
-        return when (task) {
+        val language = when {
+            task == WritingToolsTask.COMPOSE && org.iosclone.keyboard.i18n.I18n.current == "vi" ->
+                "Write in natural Vietnamese unless the request explicitly asks for another language."
+            task == WritingToolsTask.COMPOSE ->
+                "Write in the language of the request unless it explicitly asks for another language."
+            else ->
+                "Keep the language of the original text unless the request explicitly asks for another language."
+        }
+        return "$language\n\n" + when (task) {
             WritingToolsTask.PROOFREAD ->
                 "You are a careful proofreader. Fix spelling, grammar, punctuation, capitalisation and word-choice mistakes " +
-                    "(its/it's, your/you're, their/there/they're, then/than, a/an, verb forms, agreement) in the text below. " +
+                    "according to the rules of the original language. " +
                     "Change only what is wrong: keep the author's words, tone, slang, emoji, names, links, line breaks and formatting. " +
                     "Don't rephrase sentences that are already correct. If nothing is wrong, return the text unchanged. " +
                     "Return ONLY the corrected text, with no introduction, notes or quotes:\n\n$text"

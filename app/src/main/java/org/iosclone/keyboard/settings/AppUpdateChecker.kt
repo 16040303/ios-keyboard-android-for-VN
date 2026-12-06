@@ -39,14 +39,14 @@ object AppUpdateChecker {
 
     private const val TAG = "AppUpdateChecker"
     private const val GITHUB_LATEST_RELEASE_URL =
-        "https://api.github.com/repos/qxmcu/ios-keyboard-android/releases/latest"
+        "https://api.github.com/repos/16040303/ios-keyboard-android-for-VN/releases/latest"
     /** Debug builds also look at test pre-releases (newest first). */
     private const val GITHUB_RELEASES_URL =
-        "https://api.github.com/repos/qxmcu/ios-keyboard-android/releases?per_page=15"
+        "https://api.github.com/repos/16040303/ios-keyboard-android-for-VN/releases?per_page=15"
 
     /** The debug build (separate app, ".debug"): it updates only from debug APKs. */
     fun isDebugBuild(context: Context): Boolean = context.packageName.endsWith(".debug")
-    const val RELEASES_PAGE_URL = "https://github.com/qxmcu/ios-keyboard-android/releases/latest"
+    const val RELEASES_PAGE_URL = "https://github.com/16040303/ios-keyboard-android-for-VN/releases/latest"
 
     data class UpdateInfo(
         val hasUpdate: Boolean,
