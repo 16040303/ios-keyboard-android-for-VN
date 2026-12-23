@@ -2,6 +2,7 @@ package org.iosclone.keyboard.ui
 
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
 import org.iosclone.keyboard.layout.KeyType
 import org.iosclone.keyboard.layout.LanguageLayout
 import org.iosclone.keyboard.translate.KeyboardTranslator
@@ -16,6 +17,35 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w393dp-h852dp-xxhdpi")
 class VietnameseTypingTest {
+    @Test fun telexWorksInFilterFieldsWithoutSuggestions() {
+        val inputType = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_VARIATION_FILTER or
+            EditorInfo.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        val h = TypingHarness(inputType) {
+            enabledLanguages = listOf(LanguageLayout.VIETNAMESE)
+            activeLanguage = LanguageLayout.VIETNAMESE
+        }
+        h.reportSelectionChanges()
+        h.type("Tieengs Vieetj ")
+        assertEquals("Tiếng Việt ", h.text)
+    }
+
+    @Test fun passwordEmailAndAddressFieldsKeepLiteralInput() {
+        val variations = listOf(
+            EditorInfo.TYPE_TEXT_VARIATION_PASSWORD,
+            EditorInfo.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+            EditorInfo.TYPE_TEXT_VARIATION_URI
+        )
+        for (variation in variations) {
+            val h = TypingHarness(EditorInfo.TYPE_CLASS_TEXT or variation) {
+                enabledLanguages = listOf(LanguageLayout.VIETNAMESE)
+                activeLanguage = LanguageLayout.VIETNAMESE
+            }
+            h.type("tieengs")
+            assertEquals("Editor variation $variation", "tieengs", h.text)
+            assertFalse(h.service.isComposing())
+        }
+    }
+
     @Test fun driftingToneTapIsNotSwallowedByGlideTyping() {
         val h = TypingHarness {
             enabledLanguages = listOf(LanguageLayout.VIETNAMESE)

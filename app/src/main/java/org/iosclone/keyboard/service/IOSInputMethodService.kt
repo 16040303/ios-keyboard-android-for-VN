@@ -2511,14 +2511,14 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         val c = text[0]
         val ic = currentInputConnection ?: return false
         if (currentLanguage == LanguageLayout.VIETNAMESE) {
-            // Do not modify credentials, URLs, email addresses or numeric inputs.
+            // Filter and search fields accept accented text even when suggestions are off.
+            // Keep credentials, email addresses, URLs and non-text input literal.
             val type = currentInputEditorInfo?.inputType ?: 0
             val variation = type and EditorInfo.TYPE_MASK_VARIATION
             val plain = (type and EditorInfo.TYPE_MASK_CLASS) == EditorInfo.TYPE_CLASS_TEXT &&
                 variation !in setOf(EditorInfo.TYPE_TEXT_VARIATION_URI, EditorInfo.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
                     EditorInfo.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS, EditorInfo.TYPE_TEXT_VARIATION_PASSWORD,
-                    EditorInfo.TYPE_TEXT_VARIATION_WEB_PASSWORD, EditorInfo.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
-                    EditorInfo.TYPE_TEXT_VARIATION_FILTER)
+                    EditorInfo.TYPE_TEXT_VARIATION_WEB_PASSWORD, EditorInfo.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD)
             if (!plain || !c.isLetter()) { if (!telex.isEmpty) resetComposition(commit = true); return false }
             if (voiceDictationEngine.isDictationActive) liveDictation.userEdited()
             lastKeyWasSpace = false
