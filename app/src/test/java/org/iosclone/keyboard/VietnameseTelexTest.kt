@@ -7,6 +7,39 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class VietnameseTelexTest {
+    @Test fun commonVietnameseSpellingsStayStableWhileTyping() {
+        val cases = mapOf(
+            "nguwoif" to "người",
+            "nguwowif" to "người",
+            "huow" to "huơ",
+            "huwo" to "huơ",
+            "huowu" to "hươu",
+            "thuowr" to "thuở",
+            "thuowrng" to "thưởng",
+            "duowngdf" to "đường",
+            "vieet" to "viêt",
+            "w" to "ư",
+            "ww" to "w",
+            "test" to "test",
+            "USB" to "USB",
+            "swift" to "swift",
+            "staff" to "staff"
+        )
+        for ((keys, expected) in cases) {
+            val composer = VietnameseTelexComposer().apply { keys.forEach(::input) }
+            assertEquals(keys, expected, composer.composing)
+            assertEquals(keys, expected, composer.textToCommit())
+        }
+    }
+
+    @Test fun backspaceRemovesTheVisibleLetterFromLiteralInput() {
+        val composer = VietnameseTelexComposer().apply { "USB".forEach(::input) }
+        composer.backspace()
+        assertEquals("US", composer.composing)
+        composer.input('B')
+        assertEquals("USB", composer.textToCommit())
+    }
+
     @Test fun commitsLateModifiersAndPreservesLiteralInput() {
         val cases = mapOf(
             "nguoiwf" to "người",

@@ -10,18 +10,17 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.Drawable
+import org.iosclone.keyboard.theme.ColorMath
 
 /**
- * Background of the whole keyboard: the iOS 26 Liquid Glass panel. A frosted fill
- * with large rounded top corners, a soft light sheen at the top and a thin
- * specular rim along the top edge. Cheap to draw (one path, two shaders built on
- * size change only).
+ * Frosted keyboard surface with rounded corners and light along its upper edge.
+ * The reflection and rim gradients are cached between bounds or color changes.
  */
 class LiquidGlassPanelDrawable(private val density: Float) : Drawable() {
     var fillColor: Int = 0xEDE3E5EA.toInt()
         set(v) { field = v; invalidateSelf() }
     var highlightColor: Int = 0xB3FFFFFF.toInt()
-        set(v) { field = v; rebuild(bounds); invalidateSelf() }
+        set(v) { if (field != v) { field = v; rebuild(bounds); invalidateSelf() } }
     var cornerRadius: Float = 26f * density
     /** Floating keyboard: round the bottom corners too (docked, the bottom sits on the screen edge). */
     var roundAllCorners: Boolean = false
@@ -71,10 +70,13 @@ class LiquidGlassPanelDrawable(private val density: Float) : Drawable() {
         rimPath.reset()
         val inset = 0.5f * density
         rimPath.addRoundRect(RectF(b.left + inset, b.top + inset, b.right - inset, if (roundAllCorners) b.bottom - inset else b.bottom + r), radii, Path.Direction.CW)
-        sheen.shader = LinearGradient(0f, b.top.toFloat(), 0f, b.top + 56f * density,
-            intArrayOf(highlightColor and 0x40FFFFFF, 0x00FFFFFF), null, Shader.TileMode.CLAMP)
-        rim.shader = LinearGradient(0f, b.top.toFloat(), 0f, b.top + 40f * density,
-            intArrayOf(highlightColor, highlightColor and 0x00FFFFFF), null, Shader.TileMode.CLAMP)
+        val softHighlight = ColorMath.withAlpha(highlightColor, ColorMath.alpha(highlightColor) / 4)
+        val clearHighlight = ColorMath.withAlpha(highlightColor, 0)
+        sheen.shader = LinearGradient(0f, b.top.toFloat(), 0f, b.top + minOf(b.height().toFloat(), 88f * density),
+            intArrayOf(softHighlight, ColorMath.withAlpha(softHighlight, ColorMath.alpha(softHighlight) / 3), clearHighlight),
+            floatArrayOf(0f, 0.33f, 1f), Shader.TileMode.CLAMP)
+        rim.shader = LinearGradient(0f, b.top.toFloat(), 0f, b.top + 56f * density,
+            intArrayOf(highlightColor, clearHighlight), null, Shader.TileMode.CLAMP)
     }
 
     override fun draw(canvas: Canvas) {

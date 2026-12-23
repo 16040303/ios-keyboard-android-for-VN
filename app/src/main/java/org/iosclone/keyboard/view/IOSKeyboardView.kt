@@ -29,6 +29,7 @@ import org.iosclone.keyboard.layout.KeyDefinition
 import org.iosclone.keyboard.layout.KeyType
 import org.iosclone.keyboard.layout.KeyboardLayout
 import org.iosclone.keyboard.layout.KeyboardMode
+import org.iosclone.keyboard.layout.LanguageLayout
 import org.iosclone.keyboard.layout.OneHandedMode
 import org.iosclone.keyboard.service.KeyboardActionListener
 import org.iosclone.keyboard.settings.KeyboardPreferences
@@ -513,7 +514,7 @@ class IOSKeyboardView @JvmOverloads constructor(
         } }
 
         // Liquid Glass sheen + rim on tinted / image keys
-        val glass = (t.glassKeys && !appearance.isStock) || (style != null && style.glass && (style.tint != null || style.imagePath != null))
+        val glass = t.glassKeys || (style != null && style.glass && (style.tint != null || style.imagePath != null))
         if (glass) drawGlass(canvas, b, radius, d)
 
         if (previewMode && highlightedKeyId != null && highlightedKeyId == KeyIds.idFor(key)) {
@@ -592,14 +593,17 @@ class IOSKeyboardView @JvmOverloads constructor(
     private fun drawGlass(canvas: Canvas, b: RectF, radius: Float, d: Float) {
         val cacheKey = (b.top.toLong() shl 32) or (b.bottom.toLong() and 0xffffffffL)
         val (sheen, rim) = glassShaders.getOrPut(cacheKey) {
-            Pair(
+            val dark = currentTheme.isDark
+            val topLight = if (dark) 0x24FFFFFF else 0x66FFFFFF
+            val lowerShade = if (dark) 0x25000000 else 0x14758BA8
+            val edge = if (dark) 0x55FFFFFF else 0xD9FFFFFF.toInt()
+            val bottomEdge = if (dark) 0x24000000 else 0x22758BA8
+            LinearGradient(0f, b.top, 0f, b.bottom,
+                intArrayOf(topLight, 0x00FFFFFF, lowerShade),
+                floatArrayOf(0f, 0.42f, 1f), Shader.TileMode.CLAMP) to
                 LinearGradient(0f, b.top, 0f, b.bottom,
-                    intArrayOf(0x66FFFFFF, 0x14FFFFFF, 0x00FFFFFF, 0x0F000000),
-                    floatArrayOf(0f, 0.45f, 0.7f, 1f), Shader.TileMode.CLAMP),
-                LinearGradient(0f, b.top, 0f, b.bottom,
-                    intArrayOf(0xCCFFFFFF.toInt(), 0x33FFFFFF, 0x59FFFFFF),
-                    floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
-            )
+                    intArrayOf(edge, 0x0DFFFFFF, bottomEdge),
+                    floatArrayOf(0f, 0.60f, 1f), Shader.TileMode.CLAMP)
         }
         glassPaint.shader = sheen
         canvas.drawRoundRect(b, radius, radius, glassPaint)
@@ -952,7 +956,9 @@ class IOSKeyboardView @JvmOverloads constructor(
                 val dist = kotlin.math.hypot(x - downX, y - downY)
                 val p = pressedKey
                 val keyW = p?.bounds?.width() ?: (32f * d)
-                if (dist > maxOf(keyW * 0.85f, 26f * d) && preferences.gestureTypingEnabled && p != null && p.keyType == KeyType.CHARACTER &&
+                // Telex has no glide dictionary. Keep drifts on its letter keys in the tap path.
+                val canGlide = l.language != LanguageLayout.VIETNAMESE && preferences.gestureTypingEnabled
+                if (dist > maxOf(keyW * 0.85f, 26f * d) && canGlide && p != null && p.keyType == KeyType.CHARACTER &&
                     p.label.length == 1 && p.label[0].isLetter() && l.findKeyAt(x, y).let { it != null && it !== p }
                 ) {
                     isGliding = true
@@ -1047,9 +1053,13 @@ class IOSKeyboardView @JvmOverloads constructor(
                 // A quick tap whose finger rolled a little onto the next key types the key it
                 // landed on (fast typing); a slower, deliberate slide still picks the new key.
                 val dk = downKey
-                if (dk != null && key !== dk && key?.keyType == KeyType.CHARACTER && dk.keyType == KeyType.CHARACTER &&
-                    android.os.SystemClock.uptimeMillis() - downAt < 220 &&
-                    kotlin.math.hypot(x - downX, y - downY) < dk.bounds.width() * 0.9f) key = dk
+                if (dk != null && key !== dk && dk.keyType == KeyType.CHARACTER) {
+                    val telexTap = l.language == LanguageLayout.VIETNAMESE
+                    val withinLetterRow = key?.keyType == KeyType.CHARACTER || (telexTap && key == null)
+                    val drift = if (telexTap) 1.25f else 0.9f
+                    if (withinLetterRow && android.os.SystemClock.uptimeMillis() - downAt < 220 &&
+                        kotlin.math.hypot(x - downX, y - downY) < dk.bounds.width() * drift) key = dk
+                }
                 pressedKey = null
                 if (key != null) {
                     if (previewMode) onKeyPicked?.invoke(key)

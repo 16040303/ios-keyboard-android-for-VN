@@ -835,7 +835,9 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         }
         // Cursor moved by the user while live dictation words are showing: they step aside.
         if (liveDictation.showingLive && (newSelStart != newSelEnd || newSelEnd != candidatesEnd)) liveDictation.userEdited()
-        if (keyboardView?.isTrackpadMode == true) return
+        // The editor reports a selection update on each composing Telex tap. If the caret
+        // stayed at the composition's end, the word needs no cursor lookup or capitalization.
+        if (keyboardView?.isTrackpadMode == true || !telex.isEmpty) return
         noticeAppPaste()
         if (newSelStart == newSelEnd && wordBuffer.isEmpty()) {
             checkCursorWordForSuggestions()
@@ -1139,7 +1141,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 val floor = minOf(MIN_BLUR_ALPHA, frostedAlpha(appearance.glassTransparency) - 0x10)
                 org.iosclone.keyboard.theme.ColorMath.withAlpha(bg, maxOf(android.graphics.Color.alpha(bg), floor))
             } else currentTheme.keyboardBackground
-            highlightColor = currentTheme.panelHighlight
+            highlightColor = if (appearance.glassBackground) currentTheme.panelHighlight else Color.TRANSPARENT
             // Your background picture, under a layer that keeps the keys readable.
             image = org.iosclone.keyboard.theme.KeyboardBackgrounds.bitmap(this@IOSInputMethodService,
                 resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)

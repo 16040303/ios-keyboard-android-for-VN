@@ -16,6 +16,22 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w393dp-h852dp-xxhdpi")
 class VietnameseTypingTest {
+    @Test fun driftingToneTapIsNotSwallowedByGlideTyping() {
+        val h = TypingHarness {
+            enabledLanguages = listOf(LanguageLayout.VIETNAMESE)
+            activeLanguage = LanguageLayout.VIETNAMESE
+            gestureTypingEnabled = true
+        }
+        h.reportSelectionChanges()
+        h.type("Chao")
+        val f = h.keyLabeled("f")
+        val widthDp = f.bounds.width() / h.root.resources.displayMetrics.density
+        h.gesture(f, listOf(widthDp * 1.8f to 0f, widthDp * 1.05f to 0f))
+        assertEquals("Chào", h.text)
+        h.type(" ")
+        assertEquals("Chào ", h.text)
+    }
+
     @Test fun translateTypesTelexEvenWithTheEnglishLayoutAndInsertsCurrentResult() {
         val h = TypingHarness {
             translationEnabled = true

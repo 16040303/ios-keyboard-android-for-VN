@@ -81,7 +81,7 @@ data class AppearanceConfig(
     val dynamicKey: Int = 0,
     val dynamicPanel: Int = 0
 ) {
-    /** Stock iOS look: no tints, no glass sheen, no per-key overrides. */
+    /** The default palette and keys, before optional custom overrides. */
     val isStock: Boolean get() = !customEnabled
 
     fun perKeyJson(): String {
@@ -213,15 +213,16 @@ object ThemeEngine {
         val t = cfg.glassTransparency.coerceIn(0f, 1f)
         // With a real blur behind: 100% leaves a quarter of the frosted panel (never invisible).
         val panelAlpha = (255 * (1f - t * 0.75f)).toInt()
-        var panel = if (base.isDark) 0xFF1C1C1E.toInt() else 0xFFE8E9EE.toInt()
+        var panel = if (base.isDark) 0xFF20252D.toInt() else 0xFFE6EDF4.toInt()
         if (cfg.glassTint != 0) panel = ColorMath.mix(panel, cfg.glassTint, cfg.glassTintStrength)
-        val keyAlpha = if (base.isDark) 0xC4 else 0xF2
+        val keyAlpha = if (base.isDark) 0xC9 else 0xDC
         return base.copy(
             keyboardBackground = ColorMath.withAlpha(panel, panelAlpha),
             keyBackground = ColorMath.withAlpha(base.keyBackground, keyAlpha),
             modifierKeyBackground = ColorMath.withAlpha(base.modifierKeyBackground, keyAlpha),
             keyShadow = ColorMath.withAlpha(base.keyShadow, ColorMath.alpha(base.keyShadow) / 2),
-            panelHighlight = if (base.isDark) 0x4DFFFFFF else 0xE6FFFFFF.toInt()
+            panelHighlight = if (base.isDark) 0x59E5EFFF else 0xEAFFFFFF.toInt(),
+            glassKeys = cfg.glassKeys
         )
     }
 
