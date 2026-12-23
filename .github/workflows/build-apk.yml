@@ -115,6 +115,13 @@ jobs:
           path: app/build/outputs/apk/release/*.apk
           retention-days: 30
 
+      - name: Package release APKs as ZIP
+        if: env.IS_RELEASE == 'true'
+        working-directory: app/build/outputs/apk/release
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: zip -0 "iOSKeyboard-${VERSION}-APKs.zip" "iOSKeyboard-${VERSION}-arm64.apk" "iOSKeyboard-${VERSION}-armv7.apk"
+
       # Only this version's section of the changelog goes into the release (not the whole file).
       - name: Release notes for this version
         if: env.IS_RELEASE == 'true' || env.IS_TEST == 'true'
@@ -132,6 +139,7 @@ jobs:
         with:
           files: |
             app/build/outputs/apk/release/*.apk
+            app/build/outputs/apk/release/*.zip
             app/build/outputs/apk/debug/*.apk
           draft: false
           prerelease: false
